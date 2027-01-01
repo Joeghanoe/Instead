@@ -5,6 +5,7 @@ import SwiftUI
 @MainActor
 final class InsteadAppDelegate: NSObject, NSApplicationDelegate {
     private var state: AppState!
+    private var updater: UpdateManager!
     private var windowController: WidgetWindowController!
     private var monitor: BrowserMonitor!
     private var statusItem: NSStatusItem!
@@ -19,9 +20,11 @@ final class InsteadAppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         state = AppState()
+        updater = UpdateManager()
 
         windowController = WidgetWindowController(
             state: state,
+            updater: updater,
             onDismissNudge: { [weak self] in
                 self?.dismissNudge()
             }
@@ -60,7 +63,9 @@ final class InsteadAppDelegate: NSObject, NSApplicationDelegate {
         setupStatusItem()
         windowController.showInitial()
         monitor.start()
+        updater.startPeriodicChecks()
         observeWindowPrefs()
+        observeUpdater()
     }
 
     func applicationDidResignActive(_ notification: Notification) {
@@ -92,12 +97,25 @@ final class InsteadAppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func observeUpdater() {
+        withObservationTracking {
+            _ = updater.status
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                self.refreshStatusItem()
+                self.observeUpdater()
+            }
+        }
+    }
+
     private func setupMainMenu() {
         let mainMenu = NSMenu()
 
         let appMenuItem = NSMenuItem()
         let appMenu = NSMenu(title: "Instead")
         appMenu.addItem(withTitle: "Settings…", action: #selector(menuOpenSettings), keyEquivalent: ",")
+        appMenu.addItem(withTitle: "Check for Updates…", action: #selector(menuCheckForUpdates), keyEquivalent: "")
         appMenu.addItem(withTitle: "Reset Position", action: #selector(menuResetPosition), keyEquivalent: "")
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Quit Instead", action: #selector(menuQuit), keyEquivalent: "q")
@@ -124,14 +142,25 @@ final class InsteadAppDelegate: NSObject, NSApplicationDelegate {
 
     private func setupStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        refreshStatusItem()
+    }
+
+    private func refreshStatusItem() {
+        let hasUpdate = updater.availableRelease != nil
         if let button = statusItem.button {
-            button.image = NSImage(systemSymbolName: "list.bullet", accessibilityDescription: "Instead")
+            let symbolName = hasUpdate ? "arrow.down.circle.fill" : "list.bullet"
+            button.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: "Instead")
             button.image?.isTemplate = true
         }
 
         let menu = NSMenu()
+        if let release = updater.availableRelease {
+            menu.addItem(withTitle: "Update Available (v\(release.version))…", action: #selector(menuOpenUpdateDialog), keyEquivalent: "")
+            menu.addItem(.separator())
+        }
         menu.addItem(withTitle: "Settings…", action: #selector(menuOpenSettings), keyEquivalent: ",")
         menu.addItem(withTitle: "Reset Position", action: #selector(menuResetPosition), keyEquivalent: "")
+        menu.addItem(withTitle: "Check for Updates…", action: #selector(menuCheckForUpdates), keyEquivalent: "")
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Instead", action: #selector(menuQuit), keyEquivalent: "q")
         for item in menu.items {
@@ -146,6 +175,21 @@ final class InsteadAppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func menuOpenSettings() {
         windowController.openSettings()
+    }
+
+    @objc private func menuOpenUpdateDialog() {
+        windowController.openUpdateDialog()
+    }
+
+    @objc private func menuCheckForUpdates() {
+        Task {
+            await updater.checkForUpdates(userInitiated: true)
+            if updater.availableRelease != nil {
+                windowController.openUpdateDialog()
+            } else {
+                windowController.openSettings()
+            }
+        }
     }
 
     @objc private func menuResetPosition() {

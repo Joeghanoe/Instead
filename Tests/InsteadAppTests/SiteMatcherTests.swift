@@ -115,3 +115,15 @@ struct WorkScheduleTests {
         #expect(!schedule.isWorktime(at: makeDate(2027, 3, 10, 10, 0), calendar: utcCal))
     }
 }
+
+@Suite("SemVer")
+struct SemVerTests {
+    @Test("Compares semantic versions with or without v prefix")
+    func versionComparison() {
+        #expect(SemVer.isNewer("v1.0.1", than: "1.0.0"))
+        #expect(SemVer.isNewer("1.2.0", than: "1.1.9"))
+        #expect(SemVer.isNewer("2.0.0", than: "v1.9.9"))
+        #expect(!SemVer.isNewer("v1.0.0", than: "1.0.0"))
+        #expect(!SemVer.isNewer("1.0.0", than: "1.0.1"))
+    }
+}

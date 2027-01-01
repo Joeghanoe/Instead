@@ -16,8 +16,10 @@ final class DesktopWidgetPanel: NSPanel {
 final class WidgetWindowController: NSObject, NSWindowDelegate {
     let panel: DesktopWidgetPanel
     private var settingsWindow: NSWindow?
+    private var updateWindow: NSWindow?
 
     private let state: AppState
+    private let updater: UpdateManager
     private let onDismissNudge: () -> Void
 
     private let desktopTopLeftKey = "Instead.desktopTopLeft"
@@ -29,9 +31,11 @@ final class WidgetWindowController: NSObject, NSWindowDelegate {
 
     init(
         state: AppState,
+        updater: UpdateManager,
         onDismissNudge: @escaping () -> Void
     ) {
         self.state = state
+        self.updater = updater
         self.onDismissNudge = onDismissNudge
 
         let initialTopLeft = Self.loadSavedPoint(key: desktopTopLeftKey) ?? Self.defaultTopLeft(width: widgetWidth)
@@ -144,7 +148,9 @@ final class WidgetWindowController: NSObject, NSWindowDelegate {
 
         let view = SettingsView(
             state: state,
-            onResetPosition: { [weak self] in self?.resetDesktopPosition() }
+            updater: updater,
+            onResetPosition: { [weak self] in self?.resetDesktopPosition() },
+            onOpenUpdateDialog: { [weak self] in self?.openUpdateDialog() }
         )
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 460, height: 470),
@@ -168,6 +174,43 @@ final class WidgetWindowController: NSObject, NSWindowDelegate {
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         self.settingsWindow = window
+    }
+
+    func openUpdateDialog() {
+        if let updateWindow {
+            updateWindow.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
+
+        let view = UpdateDialogView(
+            updater: updater,
+            onClose: { [weak self] in
+                self?.updateWindow?.close()
+            }
+        )
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: 340),
+            styleMask: [.titled, .closable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = ""
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.hasShadow = false
+        window.isMovableByWindowBackground = false
+        window.isReleasedWhenClosed = false
+        let hostingView = NSHostingView(rootView: view)
+        hostingView.wantsLayer = true
+        hostingView.layer?.backgroundColor = NSColor.clear.cgColor
+        window.contentView = hostingView
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        self.updateWindow = window
     }
 
     func resetDesktopPosition() {

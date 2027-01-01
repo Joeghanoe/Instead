@@ -146,7 +146,9 @@ struct WidgetView: View {
 
 struct SettingsView: View {
     @Bindable var state: AppState
+    @Bindable var updater: UpdateManager
     let onResetPosition: () -> Void
+    let onOpenUpdateDialog: () -> Void
 
     @State private var selectedTab: SettingsTab = .rules
     @State private var newSiteText = ""
@@ -491,6 +493,74 @@ struct SettingsView: View {
                 onResetPosition()
             }
             .buttonStyle(.bordered)
+
+            Divider().opacity(0.25)
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("Updates")
+                        .font(.system(size: 13, weight: .semibold))
+                    Spacer()
+                    Text("v\(updater.currentVersion)")
+                        .font(.system(size: 11.5, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
+
+                updateStatusLine
+
+                HStack(spacing: 8) {
+                    Button("Check for Updates") {
+                        Task { await updater.checkForUpdates(userInitiated: true) }
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(updater.status == .checking || updater.status == .installing)
+
+                    if updater.availableRelease != nil {
+                        Button("Update…") {
+                            onOpenUpdateDialog()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var updateStatusLine: some View {
+        switch updater.status {
+        case .idle:
+            Text("Checks GitHub Releases automatically once a day.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        case .checking:
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text("Checking for updates…")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        case .upToDate:
+            Text("You're up to date.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        case .updateAvailable(let release):
+            Text("Update available: v\(release.version)")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.primary)
+        case .installing:
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text("Downloading & installing update…")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        case .failed(let message):
+            Text(message)
+                .font(.caption)
+                .foregroundStyle(.orange)
         }
     }
 
@@ -568,6 +638,80 @@ struct SettingsView: View {
         formatter.dateStyle = .medium
         formatter.timeStyle = .none
         return formatter.string(from: date)
+    }
+}
+
+struct UpdateDialogView: View {
+    @Bindable var updater: UpdateManager
+    let onClose: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Update Instead?")
+                    .font(.system(size: 16, weight: .semibold, design: .rounded))
+
+                if let release = updater.availableRelease {
+                    Text("v\(updater.currentVersion) → v\(release.version)")
+                        .font(.system(size: 12, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.top, 32)
+
+            Divider().opacity(0.25)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    if let release = updater.availableRelease {
+                        Text(release.notes.isEmpty ? "A new release of Instead is ready to install." : release.notes)
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(.primary.opacity(0.9))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    } else if case .failed(let message) = updater.status {
+                        Text(message)
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(.orange)
+                    } else {
+                        Text("You're running the latest version (v\(updater.currentVersion)).")
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+            .scrollIndicators(.hidden)
+
+            Divider().opacity(0.25)
+
+            HStack(spacing: 10) {
+                if case .installing = updater.status {
+                    ProgressView().controlSize(.small)
+                    Text("Installing & restarting…")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Cancel") {
+                    onClose()
+                }
+                .buttonStyle(.bordered)
+                .disabled(updater.status == .installing)
+
+                if updater.availableRelease != nil {
+                    Button("Update") {
+                        Task { await updater.installAvailableUpdate() }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(updater.status == .installing)
+                }
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 18)
+        .frame(width: 400, height: 340)
+        .modifier(LiquidGlassCardModifier(cornerRadius: 20))
+        .ignoresSafeArea()
     }
 }
 
