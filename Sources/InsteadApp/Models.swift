@@ -170,10 +170,14 @@ final class AppState {
     var dismissCooldownMinutes: Int {
         didSet { save() }
     }
+    var hideDuringFullscreen: Bool {
+        didSet { save() }
+    }
 
     // Transient UI / nudge state
     var activeTriggerKey: String? = nil
     var isNudging: Bool = false
+    var isHiddenForFullscreen: Bool = false
     var isTestNudge: Bool = false
     var lastBrowserError: String? = nil
 
@@ -187,6 +191,7 @@ final class AppState {
         var stickToDesktop: Bool
         var lockPosition: Bool?
         var dismissCooldownMinutes: Int?
+        var hideDuringFullscreen: Bool?
     }
 
     private let storageURL: URL
@@ -213,6 +218,7 @@ final class AppState {
             self.stickToDesktop = decoded.stickToDesktop
             self.lockPosition = decoded.lockPosition ?? true
             self.dismissCooldownMinutes = decoded.dismissCooldownMinutes ?? 15
+            self.hideDuringFullscreen = decoded.hideDuringFullscreen ?? true
         } else {
             self.notes = [
                 NoteItem(text: "Take a 10-minute walk outside"),
@@ -230,6 +236,7 @@ final class AppState {
             self.stickToDesktop = true
             self.lockPosition = true
             self.dismissCooldownMinutes = 15
+            self.hideDuringFullscreen = true
             save()
         }
     }
@@ -244,7 +251,8 @@ final class AppState {
             nudgeHeadline: nudgeHeadline,
             stickToDesktop: stickToDesktop,
             lockPosition: lockPosition,
-            dismissCooldownMinutes: dismissCooldownMinutes
+            dismissCooldownMinutes: dismissCooldownMinutes,
+            hideDuringFullscreen: hideDuringFullscreen
         )
         if let data = try? JSONEncoder().encode(payload) {
             try? data.write(to: storageURL, options: .atomic)

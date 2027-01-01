@@ -110,6 +110,11 @@ final class WidgetWindowController: NSObject, NSWindowDelegate {
     }
 
     func settleToDesktopIfIdle() {
+        if state.isHiddenForFullscreen {
+            isCurrentlyElevated = false
+            panel.orderOut(nil)
+            return
+        }
         guard !state.isNudging else { return }
         if state.stickToDesktop {
             applyDesktopMode()
@@ -120,6 +125,12 @@ final class WidgetWindowController: NSObject, NSWindowDelegate {
     }
 
     func updateMode(nudging: Bool, targetWindowFrame: CGRect? = nil) {
+        if state.isHiddenForFullscreen {
+            isCurrentlyElevated = false
+            activeNudgeTargetFrame = nil
+            panel.orderOut(nil)
+            return
+        }
         if nudging {
             activeNudgeTargetFrame = targetWindowFrame
             applyNudgeMode()

@@ -127,3 +127,22 @@ struct SemVerTests {
         #expect(!SemVer.isNewer("1.0.0", than: "1.0.1"))
     }
 }
+
+@Suite("FullscreenDetector")
+struct FullscreenDetectorTests {
+    @Test("Detects full-screen windows on primary or secondary monitors, ignoring regular maximized windows")
+    func fullscreenDetection() {
+        let primary = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        let secondary = CGRect(x: 1512, y: 0, width: 2560, height: 1440)
+        let screens = [primary, secondary]
+
+        // Fullscreen video on primary monitor
+        #expect(FullscreenDetector.isFullscreenFrame(CGRect(x: 0, y: 0, width: 1512, height: 982), on: screens))
+        // Fullscreen video on 2nd monitor
+        #expect(FullscreenDetector.isFullscreenFrame(CGRect(x: 1512, y: 0, width: 2560, height: 1440), on: screens))
+        // Regular maximized window (stops below 33pt menu bar) should NOT trigger fullscreen
+        #expect(!FullscreenDetector.isFullscreenFrame(CGRect(x: 0, y: 0, width: 1512, height: 949), on: screens))
+        // Normal window on 2nd monitor
+        #expect(!FullscreenDetector.isFullscreenFrame(CGRect(x: 1600, y: 100, width: 1200, height: 800), on: screens))
+    }
+}
