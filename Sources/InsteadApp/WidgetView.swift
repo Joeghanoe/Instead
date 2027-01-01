@@ -576,6 +576,7 @@ private struct LiquidGlassCardModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
             content
                 .glassEffect(.regular, in: shape)
@@ -586,5 +587,12 @@ private struct LiquidGlassCardModifier: ViewModifier {
                     shape.strokeBorder(Color.white.opacity(0.22), lineWidth: 0.75)
                 )
         }
+        #else
+        content
+            .background(.ultraThinMaterial, in: shape)
+            .overlay(
+                shape.strokeBorder(Color.white.opacity(0.22), lineWidth: 0.75)
+            )
+        #endif
     }
 }
