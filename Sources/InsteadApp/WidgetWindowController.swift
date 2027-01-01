@@ -21,7 +21,7 @@ final class WidgetWindowController: NSObject, NSWindowDelegate {
     private let onDismissNudge: () -> Void
 
     private let desktopOriginKey = "Instead.desktopOrigin"
-    private let widgetSize = CGSize(width: 280, height: 220)
+    private let widgetSize = CGSize(width: 280, height: 312)
 
     private var savedDesktopOrigin: CGPoint?
     private var isCurrentlyElevated = false

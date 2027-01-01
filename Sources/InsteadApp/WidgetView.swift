@@ -32,7 +32,7 @@ struct WidgetView: View {
                         noteRow(item: $item)
                     }
 
-                    if !state.isNudging {
+                    if !state.isNudging && state.canAddNote {
                         addNoteRow
                     }
                 }
@@ -82,8 +82,11 @@ struct WidgetView: View {
                 .focused($focusedField, equals: .note(id))
                 .onSubmit {
                     guard !state.isNudging else { return }
-                    let nextID = state.insertEmptyNote(after: id)
-                    focusedField = .note(nextID)
+                    if let nextID = state.insertEmptyNote(after: id) {
+                        focusedField = .note(nextID)
+                    } else {
+                        focusedField = nil
+                    }
                 }
 
             Button {

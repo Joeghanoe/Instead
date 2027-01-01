@@ -143,6 +143,8 @@ public enum AppMatcher {
 @MainActor
 @Observable
 final class AppState {
+    static let maxNotes = 10
+
     var notes: [NoteItem] {
         didSet { save() }
     }
@@ -192,7 +194,7 @@ final class AppState {
 
         if let data = try? Data(contentsOf: storageURL),
            let decoded = try? JSONDecoder().decode(PersistedData.self, from: data) {
-            self.notes = decoded.notes
+            self.notes = Array(decoded.notes.prefix(Self.maxNotes))
             if let rules = decoded.siteRules {
                 self.siteRules = rules
             } else if let legacy = decoded.watchedSites {
@@ -241,14 +243,22 @@ final class AppState {
         }
     }
 
-    func addNote(_ text: String) {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        notes.append(NoteItem(text: trimmed))
+    var canAddNote: Bool {
+        notes.count < Self.maxNotes
     }
 
     @discardableResult
-    func insertEmptyNote(after id: UUID?) -> UUID {
+    func addNote(_ text: String) -> Bool {
+        guard canAddNote else { return false }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        notes.append(NoteItem(text: trimmed))
+        return true
+    }
+
+    @discardableResult
+    func insertEmptyNote(after id: UUID?) -> UUID? {
+        guard canAddNote else { return nil }
         let newItem = NoteItem(text: "")
         if let id, let idx = notes.firstIndex(where: { $0.id == id }) {
             notes.insert(newItem, at: idx + 1)
