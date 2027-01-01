@@ -1,7 +1,7 @@
 APP_NAME := Instead
 APP_BUNDLE := dist/$(APP_NAME).app
 INSTALL_PATH := /Applications/$(APP_NAME).app
-VERSION ?= $(shell git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' || echo "1.0.0")
+VERSION ?= $(or $(shell git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//'),1.0.0)
 
 .PHONY: help build test run install uninstall package clean
 
