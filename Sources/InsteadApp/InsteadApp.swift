@@ -40,6 +40,9 @@ final class InsteadAppDelegate: NSObject, NSApplicationDelegate {
             getWorkSchedule: { [weak self] in
                 self?.state.workSchedule ?? WorkSchedule()
             },
+            getDismissCooldownMinutes: { [weak self] in
+                self?.state.dismissCooldownMinutes ?? 15
+            },
             isTestNudgeActive: { [weak self] in
                 self?.state.isTestNudge ?? false
             }
