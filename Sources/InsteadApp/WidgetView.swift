@@ -176,7 +176,7 @@ struct SettingsView: View {
                 .pickerStyle(.segmented)
                 .frame(width: 230)
             }
-            .padding(.top, 26)
+            .padding(.top, 36)
 
             Divider().opacity(0.25)
 
@@ -196,6 +196,7 @@ struct SettingsView: View {
         .padding(.bottom, 18)
         .frame(width: 460, height: 470)
         .modifier(LiquidGlassCardModifier(cornerRadius: 20))
+        .ignoresSafeArea()
     }
 
     // MARK: - Triggers Tab (Websites + Apps)
