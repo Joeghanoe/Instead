@@ -5,13 +5,28 @@ ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP_NAME="Instead"
 BUILD_DIR="$ROOT_DIR/.build/release"
 APP_BUNDLE="$ROOT_DIR/dist/${APP_NAME}.app"
+ICON_TMP_DIR="$ROOT_DIR/.build/AppIcon.iconset"
+ICON_PNG="$ROOT_DIR/.build/AppIcon-1024.png"
 
 cd "$ROOT_DIR"
 swift build -c release
 
+# Generate AppIcon.icns
+rm -rf "$ICON_TMP_DIR" "$ICON_PNG"
+mkdir -p "$ICON_TMP_DIR"
+swift "$ROOT_DIR/scripts/generate-icon.swift" "$ICON_PNG"
+
+for sz in 16 32 128 256 512; do
+    sips -z "$sz" "$sz" "$ICON_PNG" --out "$ICON_TMP_DIR/icon_${sz}x${sz}.png" >/dev/null
+    sz2=$((sz * 2))
+    sips -z "$sz2" "$sz2" "$ICON_PNG" --out "$ICON_TMP_DIR/icon_${sz}x${sz}@2x.png" >/dev/null
+done
+
 rm -rf "$APP_BUNDLE"
 mkdir -p "$APP_BUNDLE/Contents/MacOS"
 mkdir -p "$APP_BUNDLE/Contents/Resources"
+
+iconutil -c icns "$ICON_TMP_DIR" -o "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
 
 cp "$BUILD_DIR/$APP_NAME" "$APP_BUNDLE/Contents/MacOS/$APP_NAME"
 chmod +x "$APP_BUNDLE/Contents/MacOS/$APP_NAME"
@@ -25,6 +40,8 @@ cat > "$APP_BUNDLE/Contents/Info.plist" << 'EOF'
     <string>en</string>
     <key>CFBundleExecutable</key>
     <string>Instead</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
     <string>com.local.instead</string>
     <key>CFBundleInfoDictionaryVersion</key>
