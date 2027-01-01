@@ -73,10 +73,11 @@ struct WidgetView: View {
 
     private func noteRow(item: Binding<NoteItem>) -> some View {
         let id = item.wrappedValue.id
-        return HStack(alignment: .firstTextBaseline, spacing: 8) {
+        return HStack(alignment: .center, spacing: 8) {
             Text("•")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(.secondary)
+                .frame(width: 12, alignment: .center)
 
             TextField("", text: item.text)
                 .textFieldStyle(.plain)
@@ -88,40 +89,39 @@ struct WidgetView: View {
                     focusedField = .note(nextID)
                 }
 
-            if hoveredNoteID == id && !state.isNudging {
-                Button {
-                    state.deleteNote(id: id)
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 9.5, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 16, height: 16)
-                }
-                .buttonStyle(.plain)
+            Button {
+                state.deleteNote(id: id)
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 16, height: 16)
             }
+            .buttonStyle(.plain)
+            .opacity(hoveredNoteID == id && !state.isNudging ? 1 : 0)
+            .allowsHitTesting(hoveredNoteID == id && !state.isNudging)
         }
-        .padding(.vertical, 2)
+        .frame(minHeight: 20)
+        .padding(.vertical, 1)
         .onHover { isHovering in
             hoveredNoteID = isHovering ? id : (hoveredNoteID == id ? nil : hoveredNoteID)
         }
     }
 
     private var addNoteRow: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        HStack(alignment: .center, spacing: 8) {
             Button {
                 let trimmed = newNoteText.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !trimmed.isEmpty {
                     state.addNote(trimmed)
                     newNoteText = ""
-                    focusedField = .addRow
-                } else {
-                    let nextID = state.insertEmptyNote(after: state.notes.last?.id)
-                    focusedField = .note(nextID)
                 }
+                focusedField = .addRow
             } label: {
                 Image(systemName: "plus")
                     .font(.system(size: 10.5, weight: .semibold))
                     .foregroundStyle(.secondary)
+                    .frame(width: 12, height: 16, alignment: .center)
             }
             .buttonStyle(.plain)
 
@@ -135,14 +135,15 @@ struct WidgetView: View {
                     if !trimmed.isEmpty {
                         state.addNote(trimmed)
                         newNoteText = ""
-                        focusedField = .addRow
-                    } else {
-                        let nextID = state.insertEmptyNote(after: state.notes.last?.id)
-                        focusedField = .note(nextID)
                     }
+                    focusedField = .addRow
                 }
+
+            Color.clear
+                .frame(width: 16, height: 16)
         }
-        .padding(.vertical, 2)
+        .frame(minHeight: 20)
+        .padding(.vertical, 1)
     }
 }
 
