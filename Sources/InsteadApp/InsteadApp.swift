@@ -76,10 +76,14 @@ final class InsteadAppDelegate: NSObject, NSApplicationDelegate {
         withObservationTracking {
             _ = state.stickToDesktop
             _ = state.lockPosition
+            _ = state.notes.count
+            _ = state.isNudging
+            _ = state.lastBrowserError
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self else { return }
                 self.windowController.updateMovable()
+                self.windowController.syncSize()
                 if !self.state.isNudging {
                     self.windowController.updateMode(nudging: false)
                 }

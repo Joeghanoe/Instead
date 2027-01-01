@@ -20,10 +20,11 @@ final class WidgetWindowController: NSObject, NSWindowDelegate {
     private let state: AppState
     private let onDismissNudge: () -> Void
 
-    private let desktopOriginKey = "Instead.desktopOrigin"
-    private let widgetSize = CGSize(width: 280, height: 312)
+    private let desktopTopLeftKey = "Instead.desktopTopLeft"
+    private let widgetWidth: CGFloat = 280
 
-    private var savedDesktopOrigin: CGPoint?
+    /// Saved top-left anchor `(x, maxY)` in Cocoa screen coordinates so the widget grows downward from a fixed top edge.
+    private var savedTopLeft: CGPoint?
     private var isCurrentlyElevated = false
 
     init(
@@ -33,11 +34,19 @@ final class WidgetWindowController: NSObject, NSWindowDelegate {
         self.state = state
         self.onDismissNudge = onDismissNudge
 
-        let initialOrigin = Self.loadSavedOrigin(key: desktopOriginKey) ?? Self.defaultDesktopOrigin(size: widgetSize)
-        self.savedDesktopOrigin = initialOrigin
+        let initialTopLeft = Self.loadSavedPoint(key: desktopTopLeftKey) ?? Self.defaultTopLeft(width: widgetWidth)
+        self.savedTopLeft = initialTopLeft
+
+        let initialHeight = Self.computeHeight(for: state)
+        let initialRect = NSRect(
+            x: initialTopLeft.x,
+            y: initialTopLeft.y - initialHeight,
+            width: widgetWidth,
+            height: initialHeight
+        )
 
         let panel = DesktopWidgetPanel(
-            contentRect: NSRect(origin: initialOrigin, size: widgetSize),
+            contentRect: initialRect,
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
@@ -77,9 +86,15 @@ final class WidgetWindowController: NSObject, NSWindowDelegate {
         panel.isMovableByWindowBackground = !state.lockPosition
     }
 
+    func syncSize() {
+        let targetFrame = currentTargetFrame()
+        if panel.frame != targetFrame {
+            panel.setFrame(targetFrame, display: true)
+        }
+    }
+
     func showInitial() {
-        let origin = savedDesktopOrigin ?? Self.defaultDesktopOrigin(size: widgetSize)
-        panel.setFrame(NSRect(origin: origin, size: widgetSize), display: true)
+        panel.setFrame(currentTargetFrame(), display: true)
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .ignoresCycle]
         panel.makeKeyAndOrderFront(nil)
@@ -111,6 +126,7 @@ final class WidgetWindowController: NSObject, NSWindowDelegate {
     }
 
     func bringToFrontForEditing() {
+        panel.setFrame(currentTargetFrame(), display: true)
         panel.level = .floating
         panel.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -152,10 +168,10 @@ final class WidgetWindowController: NSObject, NSWindowDelegate {
     }
 
     func resetDesktopPosition() {
-        let origin = Self.defaultDesktopOrigin(size: widgetSize)
-        savedDesktopOrigin = origin
-        Self.saveOrigin(origin, key: desktopOriginKey)
-        panel.setFrame(NSRect(origin: origin, size: widgetSize), display: true)
+        let topLeft = Self.defaultTopLeft(width: widgetWidth)
+        savedTopLeft = topLeft
+        Self.savePoint(topLeft, key: desktopTopLeftKey)
+        panel.setFrame(currentTargetFrame(), display: true)
     }
 
     private func applyDesktopMode() {
@@ -163,45 +179,56 @@ final class WidgetWindowController: NSObject, NSWindowDelegate {
         let desktopLevel = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
         panel.level = desktopLevel
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
-
-        let targetOrigin = savedDesktopOrigin ?? Self.defaultDesktopOrigin(size: widgetSize)
-        panel.setFrame(NSRect(origin: targetOrigin, size: widgetSize), display: true)
+        panel.setFrame(currentTargetFrame(), display: true)
     }
 
     private func applyNudgeMode() {
         isCurrentlyElevated = true
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
-
-        // Keep fixed position on screen; simply elevate over the active window.
-        let targetOrigin = savedDesktopOrigin ?? Self.defaultDesktopOrigin(size: widgetSize)
-        panel.setFrame(NSRect(origin: targetOrigin, size: widgetSize), display: true)
+        panel.setFrame(currentTargetFrame(), display: true)
         panel.orderFrontRegardless()
     }
 
     func windowDidMove(_ notification: Notification) {
         guard !state.lockPosition else { return }
-        savedDesktopOrigin = panel.frame.origin
-        Self.saveOrigin(panel.frame.origin, key: desktopOriginKey)
+        let topLeft = CGPoint(x: panel.frame.minX, y: panel.frame.maxY)
+        savedTopLeft = topLeft
+        Self.savePoint(topLeft, key: desktopTopLeftKey)
     }
 
-    private static func defaultDesktopOrigin(size: CGSize) -> CGPoint {
+    private func currentTargetFrame() -> NSRect {
+        let topLeft = savedTopLeft ?? Self.defaultTopLeft(width: widgetWidth)
+        let height = Self.computeHeight(for: state)
+        return NSRect(x: topLeft.x, y: topLeft.y - height, width: widgetWidth, height: height)
+    }
+
+    private static func computeHeight(for state: AppState) -> CGFloat {
+        let rowCount = max(1, state.notes.count + (state.canAddNote ? 1 : 0))
+        let rowsHeight = CGFloat(rowCount) * 22 + CGFloat(max(0, rowCount - 1)) * 4
+        let verticalPadding: CGFloat = 28
+        let dismissHeight: CGFloat = state.isNudging ? 26 : 0
+        let errorHeight: CGFloat = state.lastBrowserError != nil ? 36 : 0
+        return max(56, verticalPadding + rowsHeight + dismissHeight + errorHeight)
+    }
+
+    private static func defaultTopLeft(width: CGFloat) -> CGPoint {
         let mouse = NSEvent.mouseLocation
         let activeScreen = NSScreen.screens.first(where: { $0.frame.contains(mouse) })
             ?? NSScreen.main
             ?? NSScreen.screens.first
         let visible = activeScreen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1200, height: 800)
         return CGPoint(
-            x: visible.maxX - size.width - 28,
-            y: visible.maxY - size.height - 28
+            x: visible.maxX - width - 28,
+            y: visible.maxY - 28
         )
     }
 
-    private static func saveOrigin(_ point: CGPoint, key: String) {
+    private static func savePoint(_ point: CGPoint, key: String) {
         UserDefaults.standard.set([Double(point.x), Double(point.y)], forKey: key)
     }
 
-    private static func loadSavedOrigin(key: String) -> CGPoint? {
+    private static func loadSavedPoint(key: String) -> CGPoint? {
         guard let arr = UserDefaults.standard.array(forKey: key) as? [Double], arr.count == 2 else {
             return nil
         }

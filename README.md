@@ -11,13 +11,16 @@ It's easy to fall into doing things just to distract yourself — mindlessly scr
 - **Desktop app triggers**: Watch specific macOS apps (added via Settings → Triggers → Add App…).
 - **Worktime & national holidays**: Configure your work hours (default `08:00–17:30`, Mon–Fri) and country holidays (plus custom days off). Each website or app rule can trigger **Always**, **Worktime**, or **Off-hours** (allowed during worktime, nudges on evenings, weekends, and national holidays).
 
-## Build & Install
+## Install
 
+### Download a Release
+Download the latest `Instead-<version>-macos.dmg` from [GitHub Releases](https://github.com/Joeghanoe/Instead/releases) and drag **Instead** into **Applications**.
+
+### Build from Source
 ```bash
-chmod +x scripts/build-app.sh
-./scripts/build-app.sh
-cp -R dist/Instead.app /Applications/Instead.app
-open /Applications/Instead.app
+make install
 ```
+
+Other handy targets: `make build`, `make test`, `make package`, `make uninstall`.
 
 The first time you switch to a browser while Instead is running, macOS will prompt for **Automation** permission so Instead can read the active tab URL.

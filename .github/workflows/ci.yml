@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  pull_request:
+    branches: ["**"]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build-and-test:
+    name: Build & Test (macOS)
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cache Swift build artifacts
+        uses: actions/cache@v4
+        with:
+          path: .build
+          key: swift-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.swift', 'Sources/**/*.swift', 'Tests/**/*.swift') }}
+          restore-keys: |
+            swift-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Run unit tests
+        run: make test
+
+      - name: Build Instead.app bundle
+        run: make build
+
+      - name: Verify app bundle structure
+        run: |
+          test -x dist/Instead.app/Contents/MacOS/Instead
+          test -f dist/Instead.app/Contents/Resources/AppIcon.icns
+          test -f dist/Instead.app/Contents/Info.plist
+          codesign --verify --deep --strict dist/Instead.app

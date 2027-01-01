@@ -26,18 +26,15 @@ struct WidgetView: View {
                     .padding(.bottom, 2)
             }
 
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 4) {
-                    ForEach($state.notes) { $item in
-                        noteRow(item: $item)
-                    }
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach($state.notes) { $item in
+                    noteRow(item: $item)
+                }
 
-                    if !state.isNudging && state.canAddNote {
-                        addNoteRow
-                    }
+                if state.canAddNote {
+                    addNoteRow
                 }
             }
-            .scrollIndicators(.hidden)
 
             if state.isNudging {
                 HStack {
@@ -49,7 +46,7 @@ struct WidgetView: View {
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(.secondary)
                 }
-                .padding(.top, 2)
+                .padding(.top, 4)
             }
         }
         .padding(.horizontal, 16)
@@ -81,7 +78,6 @@ struct WidgetView: View {
                 .font(.system(size: 13.5))
                 .focused($focusedField, equals: .note(id))
                 .onSubmit {
-                    guard !state.isNudging else { return }
                     if let nextID = state.insertEmptyNote(after: id) {
                         focusedField = .note(nextID)
                     } else {
@@ -98,8 +94,8 @@ struct WidgetView: View {
                     .frame(width: 16, height: 16)
             }
             .buttonStyle(.plain)
-            .opacity(hoveredNoteID == id && !state.isNudging ? 1 : 0)
-            .allowsHitTesting(hoveredNoteID == id && !state.isNudging)
+            .opacity(hoveredNoteID == id ? 1 : 0)
+            .allowsHitTesting(hoveredNoteID == id)
         }
         .frame(minHeight: 20)
         .padding(.vertical, 1)
