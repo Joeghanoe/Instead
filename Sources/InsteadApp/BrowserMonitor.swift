@@ -1,0 +1,205 @@
+import AppKit
+import Foundation
+
+@MainActor
+final class BrowserMonitor {
+    private enum BrowserKind {
+        case safari
+        case chromium
+        case arc
+    }
+
+    private static let supportedBrowsers: [String: BrowserKind] = [
+        "com.apple.Safari": .safari,
+        "com.apple.SafariTechnologyPreview": .safari,
+        "com.kagi.kagimacOS": .safari,
+        "com.google.Chrome": .chromium,
+        "com.google.Chrome.canary": .chromium,
+        "com.brave.Browser": .chromium,
+        "com.microsoft.edgemac": .chromium,
+        "com.vivaldi.Vivaldi": .chromium,
+        "com.operasoftware.Opera": .chromium,
+        "org.chromium.Chromium": .chromium,
+        "company.thebrowser.Browser": .arc,
+        "company.thebrowser.dia": .chromium
+    ]
+
+    private var timer: Timer?
+    private var isPolling = false
+    private var dismissedTriggerForCurrentVisit: String? = nil
+    private var lastMatchedTrigger: String? = nil
+
+    var onNudgeChanged: ((String?) -> Void)?
+    var onErrorChanged: ((String?) -> Void)?
+
+    private let getSiteRules: () -> [SiteRule]
+    private let getAppRules: () -> [AppRule]
+    private let getWorkSchedule: () -> WorkSchedule
+    private let isTestNudgeActive: () -> Bool
+
+    init(
+        getSiteRules: @escaping () -> [SiteRule],
+        getAppRules: @escaping () -> [AppRule],
+        getWorkSchedule: @escaping () -> WorkSchedule,
+        isTestNudgeActive: @escaping () -> Bool
+    ) {
+        self.getSiteRules = getSiteRules
+        self.getAppRules = getAppRules
+        self.getWorkSchedule = getWorkSchedule
+        self.isTestNudgeActive = isTestNudgeActive
+    }
+
+    func start() {
+        stop()
+        timer = Timer.scheduledTimer(withTimeInterval: 1.2, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                self?.tick()
+            }
+        }
+        if let timer {
+            RunLoop.main.add(timer, forMode: .common)
+        }
+        tick()
+    }
+
+    func stop() {
+        timer?.invalidate()
+        timer = nil
+    }
+
+    func dismissCurrentVisit() {
+        dismissedTriggerForCurrentVisit = lastMatchedTrigger
+        onNudgeChanged?(nil)
+    }
+
+    private func tick() {
+        if isTestNudgeActive() { return }
+        guard !isPolling else { return }
+
+        guard let frontApp = NSWorkspace.shared.frontmostApplication,
+              let bundleID = frontApp.bundleIdentifier else {
+            clearVisitIfNeeded()
+            return
+        }
+
+        // Keep current nudge state if our own app is frontmost.
+        if bundleID == Bundle.main.bundleIdentifier {
+            return
+        }
+
+        let appName = frontApp.localizedName ?? bundleID
+        let schedule = getWorkSchedule()
+        let isWorktime = schedule.isWorktime()
+
+        // 1. Check watched desktop apps first.
+        if let matchedApp = AppMatcher.matchingRule(
+            bundleIdentifier: bundleID,
+            appName: appName,
+            rules: getAppRules(),
+            isWorktime: isWorktime
+        ) {
+            onErrorChanged?(nil)
+            handleMatchedTrigger("app:\(matchedApp.name)")
+            return
+        }
+
+        // 2. If frontmost app is a supported browser, check active tab URL.
+        guard let kind = Self.supportedBrowsers[bundleID] else {
+            clearVisitIfNeeded()
+            return
+        }
+
+        let siteRules = getSiteRules()
+        isPolling = true
+
+        Task.detached(priority: .utility) {
+            let result = Self.queryActiveURL(appName: appName, kind: kind)
+
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                self.isPolling = false
+
+                switch result {
+                case .success(let urlString):
+                    self.onErrorChanged?(nil)
+                    guard let urlString,
+                          let matched = SiteMatcher.matchingRule(
+                              for: urlString,
+                              rules: siteRules,
+                              isWorktime: isWorktime
+                          ) else {
+                        self.clearVisitIfNeeded()
+                        return
+                    }
+                    self.handleMatchedTrigger("site:\(matched.pattern)")
+
+                case .failure(let message):
+                    self.onErrorChanged?(message)
+                }
+            }
+        }
+    }
+
+    private func handleMatchedTrigger(_ triggerKey: String) {
+        if dismissedTriggerForCurrentVisit != nil && dismissedTriggerForCurrentVisit != triggerKey {
+            dismissedTriggerForCurrentVisit = nil
+        }
+
+        lastMatchedTrigger = triggerKey
+
+        if dismissedTriggerForCurrentVisit == triggerKey {
+            onNudgeChanged?(nil)
+            return
+        }
+
+        onNudgeChanged?(triggerKey)
+    }
+
+    private func clearVisitIfNeeded() {
+        lastMatchedTrigger = nil
+        dismissedTriggerForCurrentVisit = nil
+        onNudgeChanged?(nil)
+    }
+
+    private enum QueryResult: Sendable {
+        case success(String?)
+        case failure(String)
+    }
+
+    private nonisolated static func queryActiveURL(appName: String, kind: BrowserKind) -> QueryResult {
+        let escapedName = appName.replacingOccurrences(of: "\"", with: "\\\"")
+        let scriptSource: String
+        switch kind {
+        case .safari:
+            scriptSource = """
+            tell application "\(escapedName)"
+                if (count of windows) > 0 then
+                    return URL of current tab of front window
+                end if
+            end tell
+            """
+        case .arc, .chromium:
+            scriptSource = """
+            tell application "\(escapedName)"
+                if (count of windows) > 0 then
+                    return URL of active tab of front window
+                end if
+            end tell
+            """
+        }
+
+        guard let script = NSAppleScript(source: scriptSource) else {
+            return .success(nil)
+        }
+        var errorDict: NSDictionary?
+        let descriptor = script.executeAndReturnError(&errorDict)
+        if let errorDict {
+            let errorNumber = errorDict[NSAppleScript.errorNumber] as? Int ?? 0
+            if errorNumber == -1743 {
+                return .failure("Allow Automation access for \(appName) in System Settings → Privacy & Security → Automation.")
+            }
+            return .success(nil)
+        }
+        return .success(descriptor.stringValue)
+    }
+}
