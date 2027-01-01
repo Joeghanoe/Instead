@@ -13,7 +13,7 @@ final class InsteadAppDelegate: NSObject, NSApplicationDelegate {
         let app = NSApplication.shared
         let delegate = InsteadAppDelegate()
         app.delegate = delegate
-        app.setActivationPolicy(.regular)
+        app.setActivationPolicy(.accessory)
         app.run()
     }
 

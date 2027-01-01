@@ -56,6 +56,8 @@ cat > "$APP_BUNDLE/Contents/Info.plist" << 'EOF'
     <string>1</string>
     <key>LSMinimumSystemVersion</key>
     <string>15.0</string>
+    <key>LSUIElement</key>
+    <true/>
     <key>NSAppleEventsUsageDescription</key>
     <string>Instead checks the active browser tab URL so it can pop over your reminder list when you open a watched website.</string>
     <key>NSHighResolutionCapable</key>
