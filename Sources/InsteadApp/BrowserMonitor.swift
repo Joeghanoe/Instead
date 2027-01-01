@@ -27,6 +27,7 @@ final class BrowserMonitor {
     private var timer: Timer?
     private var isPolling = false
     private var dismissedTriggerForCurrentVisit: String? = nil
+    private var dismissedUntil: [String: Date] = [:]
     private var lastMatchedTrigger: String? = nil
 
     var onNudgeChanged: ((String?, CGRect?) -> Void)?
@@ -35,17 +36,20 @@ final class BrowserMonitor {
     private let getSiteRules: () -> [SiteRule]
     private let getAppRules: () -> [AppRule]
     private let getWorkSchedule: () -> WorkSchedule
+    private let getDismissCooldownMinutes: () -> Int
     private let isTestNudgeActive: () -> Bool
 
     init(
         getSiteRules: @escaping () -> [SiteRule],
         getAppRules: @escaping () -> [AppRule],
         getWorkSchedule: @escaping () -> WorkSchedule,
+        getDismissCooldownMinutes: @escaping () -> Int,
         isTestNudgeActive: @escaping () -> Bool
     ) {
         self.getSiteRules = getSiteRules
         self.getAppRules = getAppRules
         self.getWorkSchedule = getWorkSchedule
+        self.getDismissCooldownMinutes = getDismissCooldownMinutes
         self.isTestNudgeActive = isTestNudgeActive
     }
 
@@ -69,6 +73,10 @@ final class BrowserMonitor {
 
     func dismissCurrentVisit() {
         dismissedTriggerForCurrentVisit = lastMatchedTrigger
+        let cooldownMinutes = getDismissCooldownMinutes()
+        if let key = lastMatchedTrigger, cooldownMinutes > 0 {
+            dismissedUntil[key] = Date().addingTimeInterval(TimeInterval(cooldownMinutes * 60))
+        }
         onNudgeChanged?(nil, nil)
     }
 
@@ -153,6 +161,15 @@ final class BrowserMonitor {
         if dismissedTriggerForCurrentVisit == triggerKey {
             onNudgeChanged?(nil, nil)
             return
+        }
+
+        if let until = dismissedUntil[triggerKey] {
+            if until > Date() {
+                onNudgeChanged?(nil, nil)
+                return
+            } else {
+                dismissedUntil.removeValue(forKey: triggerKey)
+            }
         }
 
         onNudgeChanged?(triggerKey, windowFrame)
