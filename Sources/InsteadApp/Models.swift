@@ -166,6 +166,10 @@ final class AppState {
     var lockPosition: Bool {
         didSet { save() }
     }
+    /// Minutes to suppress re-triggering the same app or website after clicking Dismiss (0 = until leaving).
+    var dismissCooldownMinutes: Int {
+        didSet { save() }
+    }
 
     // Transient UI / nudge state
     var activeTriggerKey: String? = nil
@@ -182,6 +186,7 @@ final class AppState {
         var nudgeHeadline: String
         var stickToDesktop: Bool
         var lockPosition: Bool?
+        var dismissCooldownMinutes: Int?
     }
 
     private let storageURL: URL
@@ -207,6 +212,7 @@ final class AppState {
             self.nudgeHeadline = decoded.nudgeHeadline
             self.stickToDesktop = decoded.stickToDesktop
             self.lockPosition = decoded.lockPosition ?? true
+            self.dismissCooldownMinutes = decoded.dismissCooldownMinutes ?? 15
         } else {
             self.notes = [
                 NoteItem(text: "Take a 10-minute walk outside"),
@@ -223,6 +229,7 @@ final class AppState {
             self.nudgeHeadline = "Hey! You're about to \"doomscroll\" again."
             self.stickToDesktop = true
             self.lockPosition = true
+            self.dismissCooldownMinutes = 15
             save()
         }
     }
@@ -236,7 +243,8 @@ final class AppState {
             workSchedule: workSchedule,
             nudgeHeadline: nudgeHeadline,
             stickToDesktop: stickToDesktop,
-            lockPosition: lockPosition
+            lockPosition: lockPosition,
+            dismissCooldownMinutes: dismissCooldownMinutes
         )
         if let data = try? JSONEncoder().encode(payload) {
             try? data.write(to: storageURL, options: .atomic)
