@@ -5,7 +5,7 @@ final class DesktopWidgetPanel: NSPanel {
     var onEscapePressed: (() -> Void)?
 
     override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { true }
+    override var canBecomeMain: Bool { false }
 
     override func cancelOperation(_ sender: Any?) {
         onEscapePressed?()
@@ -77,6 +77,9 @@ final class WidgetWindowController: NSObject, NSWindowDelegate {
         let hostingView = NSHostingView(rootView: rootView)
         hostingView.wantsLayer = true
         hostingView.layer?.backgroundColor = NSColor.clear.cgColor
+        hostingView.layer?.cornerRadius = 20
+        hostingView.layer?.cornerCurve = .continuous
+        hostingView.layer?.masksToBounds = true
         panel.contentView = hostingView
 
         applyDesktopMode()
