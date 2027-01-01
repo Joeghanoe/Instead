@@ -53,6 +53,7 @@ struct WidgetView: View {
         .padding(.vertical, 14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .modifier(LiquidGlassCardModifier(cornerRadius: 20))
+        .environment(\.controlActiveState, .active)
         .contextMenu {
             Button("Settings…") {
                 onOpenSettings()
