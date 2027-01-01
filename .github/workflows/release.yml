@@ -24,7 +24,7 @@ jobs:
     runs-on: macos-26
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -54,6 +54,13 @@ jobs:
           tag_name: ${{ steps.meta.outputs.tag }}
           name: Instead ${{ steps.meta.outputs.tag }}
           generate_release_notes: true
+          body: |
+            ### Install
+            1. Download `Instead-${{ steps.meta.outputs.version }}-macos.dmg` and drag **Instead** into **Applications**.
+            2. Because releases are ad-hoc signed (not Apple notarized), if macOS blocks the first launch, click **Done** and go to **System Settings → Privacy & Security → Open Anyway**, or run:
+               ```bash
+               xattr -dr com.apple.quarantine /Applications/Instead.app
+               ```
           files: |
             dist/Instead-${{ steps.meta.outputs.version }}-macos.dmg
             dist/Instead-${{ steps.meta.outputs.version }}-macos.zip

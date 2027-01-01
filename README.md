@@ -16,6 +16,11 @@ It's easy to fall into doing things just to distract yourself — mindlessly scr
 ### Download a Release
 Download the latest `Instead-<version>-macos.dmg` from [GitHub Releases](https://github.com/Joeghanoe/Instead/releases) and drag **Instead** into **Applications**.
 
+> **macOS Gatekeeper note:** Releases are ad-hoc signed (not Apple notarized), so macOS may block the first launch with *"Apple could not verify 'Instead'"*. Either open **System Settings → Privacy & Security → Open Anyway**, or run:
+> ```bash
+> xattr -dr com.apple.quarantine /Applications/Instead.app
+> ```
+
 ### Build from Source
 ```bash
 make install
