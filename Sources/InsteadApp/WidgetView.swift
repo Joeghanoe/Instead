@@ -18,22 +18,6 @@ struct WidgetView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if state.isNudging && !state.nudgeHeadline.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(state.nudgeHeadline)
-                        .font(.system(size: 13.5, weight: .semibold, design: .rounded))
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 4)
-                    Button("Dismiss") {
-                        onDismissNudge()
-                    }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.secondary)
-                }
-                .padding(.bottom, 4)
-            }
-
             if let error = state.lastBrowserError {
                 Text(error)
                     .font(.caption2)
@@ -54,6 +38,19 @@ struct WidgetView: View {
                 }
             }
             .scrollIndicators(.hidden)
+
+            if state.isNudging {
+                HStack {
+                    Spacer()
+                    Button("Dismiss") {
+                        onDismissNudge()
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+                }
+                .padding(.top, 2)
+            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
@@ -347,29 +344,19 @@ struct SettingsView: View {
                 .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
 
             Group {
-                HStack(spacing: 16) {
-                    VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 24) {
+                    VStack(alignment: .leading, spacing: 6) {
                         Text("Start")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
-                        DatePicker(
-                            "",
-                            selection: minutesBinding(for: \.startMinutes),
-                            displayedComponents: .hourAndMinute
-                        )
-                        .labelsHidden()
+                        timePicker(for: \.startMinutes)
                     }
 
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 6) {
                         Text("End")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
-                        DatePicker(
-                            "",
-                            selection: minutesBinding(for: \.endMinutes),
-                            displayedComponents: .hourAndMinute
-                        )
-                        .labelsHidden()
+                        timePicker(for: \.endMinutes)
                     }
                 }
 
@@ -424,9 +411,15 @@ struct SettingsView: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
 
-                    HStack(spacing: 8) {
+                    HStack(spacing: 12) {
                         DatePicker("", selection: $customHolidayDate, displayedComponents: .date)
+                            .datePickerStyle(.field)
                             .labelsHidden()
+                            .fixedSize()
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+
                         Button("Add Day Off") {
                             let iso = Self.isoDateString(from: customHolidayDate)
                             if !state.workSchedule.customHolidays.contains(iso) {
@@ -471,17 +464,6 @@ struct SettingsView: View {
 
     private var generalTab: some View {
         VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Pop-over message")
-                    .font(.system(size: 13, weight: .semibold))
-                TextField("Hey! You're about to \"doomscroll\" again.", text: $state.nudgeHeadline)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 13))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
-                    .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            }
-
             Toggle("Stick to desktop when idle", isOn: $state.stickToDesktop)
             Toggle("Lock widget position", isOn: $state.lockPosition)
 
@@ -493,6 +475,46 @@ struct SettingsView: View {
                 onResetPosition()
             }
             .buttonStyle(.bordered)
+        }
+    }
+
+    private func timePicker(for keyPath: WritableKeyPath<WorkSchedule, Int>) -> some View {
+        let totalMinutes = state.workSchedule[keyPath: keyPath]
+        let hourBinding = Binding<Int>(
+            get: { totalMinutes / 60 },
+            set: { newHour in
+                let m = state.workSchedule[keyPath: keyPath] % 60
+                state.workSchedule[keyPath: keyPath] = newHour * 60 + m
+            }
+        )
+        let minuteBinding = Binding<Int>(
+            get: { (totalMinutes % 60) - ((totalMinutes % 60) % 5) },
+            set: { newMinute in
+                let h = state.workSchedule[keyPath: keyPath] / 60
+                state.workSchedule[keyPath: keyPath] = h * 60 + newMinute
+            }
+        )
+
+        return HStack(spacing: 4) {
+            Picker("", selection: hourBinding) {
+                ForEach(0..<24, id: \.self) { h in
+                    Text(String(format: "%02d", h)).tag(h)
+                }
+            }
+            .labelsHidden()
+            .frame(width: 58)
+
+            Text(":")
+                .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                .foregroundStyle(.secondary)
+
+            Picker("", selection: minuteBinding) {
+                ForEach(stride(from: 0, to: 60, by: 5).map { $0 }, id: \.self) { m in
+                    Text(String(format: "%02d", m)).tag(m)
+                }
+            }
+            .labelsHidden()
+            .frame(width: 58)
         }
     }
 
@@ -518,24 +540,6 @@ struct SettingsView: View {
             let bundleID = bundle?.bundleIdentifier
             state.addAppRule(name: name, bundleIdentifier: bundleID, schedule: newAppSchedule)
         }
-    }
-
-    private func minutesBinding(for keyPath: WritableKeyPath<WorkSchedule, Int>) -> Binding<Date> {
-        Binding<Date>(
-            get: {
-                let mins = state.workSchedule[keyPath: keyPath]
-                var comps = Calendar.current.dateComponents([.year, .month, .day], from: Date())
-                comps.hour = mins / 60
-                comps.minute = mins % 60
-                return Calendar.current.date(from: comps) ?? Date()
-            },
-            set: { newDate in
-                let comps = Calendar.current.dateComponents([.hour, .minute], from: newDate)
-                let h = comps.hour ?? 0
-                let m = comps.minute ?? 0
-                state.workSchedule[keyPath: keyPath] = h * 60 + m
-            }
-        )
     }
 
     private static func isoDateString(from date: Date) -> String {
