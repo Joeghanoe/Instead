@@ -27,6 +27,7 @@ final class WidgetWindowController: NSObject, NSWindowDelegate {
 
     /// Saved top-left anchor `(x, maxY)` in Cocoa screen coordinates so the widget grows downward from a fixed top edge.
     private var savedTopLeft: CGPoint?
+    private var activeNudgeTargetFrame: CGRect?
     private var isCurrentlyElevated = false
 
     init(
@@ -118,10 +119,12 @@ final class WidgetWindowController: NSObject, NSWindowDelegate {
         }
     }
 
-    func updateMode(nudging: Bool) {
+    func updateMode(nudging: Bool, targetWindowFrame: CGRect? = nil) {
         if nudging {
+            activeNudgeTargetFrame = targetWindowFrame
             applyNudgeMode()
         } else {
+            activeNudgeTargetFrame = nil
             if state.stickToDesktop {
                 applyDesktopMode()
                 panel.orderFront(nil)
@@ -130,6 +133,13 @@ final class WidgetWindowController: NSObject, NSWindowDelegate {
                 panel.orderOut(nil)
             }
         }
+    }
+
+    func surfaceError() {
+        panel.level = .floating
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        panel.setFrame(currentTargetFrame(), display: true)
+        panel.orderFrontRegardless()
     }
 
     func bringToFrontForEditing() {
@@ -253,6 +263,16 @@ final class WidgetWindowController: NSObject, NSWindowDelegate {
             height: height
         )
 
+        // When nudging on a multi-monitor setup, appear on the monitor where the watched window is.
+        if state.isNudging, let targetWindow = activeNudgeTargetFrame,
+           let targetScreen = NSScreen.screens.first(where: { $0.frame.intersects(targetWindow) }) {
+            if targetScreen.visibleFrame.intersects(candidateFrame) {
+                return candidateFrame
+            }
+            let topLeft = Self.topLeft(on: targetScreen, width: widgetWidth)
+            return NSRect(x: topLeft.x, y: topLeft.y - height, width: widgetWidth, height: height)
+        }
+
         // If the saved position is on a disconnected monitor or off-screen, clamp onto an active screen.
         let isVisibleOnAnyScreen = NSScreen.screens.contains { screen in
             screen.visibleFrame.intersects(candidateFrame)
@@ -275,7 +295,7 @@ final class WidgetWindowController: NSObject, NSWindowDelegate {
         let rowsHeight = CGFloat(rowCount) * 22 + CGFloat(max(0, rowCount - 1)) * 4
         let verticalPadding: CGFloat = 28
         let dismissHeight: CGFloat = state.isNudging ? 26 : 0
-        let errorHeight: CGFloat = state.lastBrowserError != nil ? 36 : 0
+        let errorHeight: CGFloat = state.lastBrowserError != nil ? 62 : 0
         return max(56, verticalPadding + rowsHeight + dismissHeight + errorHeight)
     }
 
@@ -284,7 +304,14 @@ final class WidgetWindowController: NSObject, NSWindowDelegate {
         let activeScreen = NSScreen.screens.first(where: { $0.frame.contains(mouse) })
             ?? NSScreen.main
             ?? NSScreen.screens.first
-        let visible = activeScreen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1200, height: 800)
+        guard let activeScreen else {
+            return CGPoint(x: 1200 - width - 28, y: 800 - 28)
+        }
+        return topLeft(on: activeScreen, width: width)
+    }
+
+    private static func topLeft(on screen: NSScreen, width: CGFloat) -> CGPoint {
+        let visible = screen.visibleFrame
         return CGPoint(
             x: visible.maxX - width - 28,
             y: visible.maxY - 28

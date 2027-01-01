@@ -45,18 +45,23 @@ final class InsteadAppDelegate: NSObject, NSApplicationDelegate {
             }
         )
 
-        monitor.onNudgeChanged = { [weak self] triggerKey in
+        monitor.onNudgeChanged = { [weak self] triggerKey, targetWindowFrame in
             guard let self else { return }
             let shouldNudge = triggerKey != nil
             if self.state.activeTriggerKey != triggerKey || self.state.isNudging != shouldNudge {
                 self.state.activeTriggerKey = triggerKey
                 self.state.isNudging = shouldNudge
-                self.windowController.updateMode(nudging: shouldNudge)
+                self.windowController.updateMode(nudging: shouldNudge, targetWindowFrame: targetWindowFrame)
             }
         }
 
         monitor.onErrorChanged = { [weak self] errorMessage in
-            self?.state.lastBrowserError = errorMessage
+            guard let self else { return }
+            let wasNil = self.state.lastBrowserError == nil
+            self.state.lastBrowserError = errorMessage
+            if errorMessage != nil && wasNil {
+                self.windowController.surfaceError()
+            }
         }
 
         setupMainMenu()

@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -19,11 +20,21 @@ struct WidgetView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let error = state.lastBrowserError {
-                Text(error)
-                    .font(.caption2)
-                    .foregroundStyle(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.bottom, 2)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(error)
+                        .font(.caption2)
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Open Automation Settings") {
+                        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") {
+                            NSWorkspace.shared.open(url)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.primary)
+                }
+                .padding(.bottom, 4)
             }
 
             VStack(alignment: .leading, spacing: 4) {
@@ -156,6 +167,8 @@ struct SettingsView: View {
     @State private var newAppSchedule: TriggerSchedule = .outsideWorktime
     @State private var customHolidayDate = Date()
     @State private var showingDatePickerPopover = false
+    @State private var launchAtLogin: Bool = SMAppService.mainApp.status == .enabled
+    @State private var launchAtLoginError: String? = nil
 
     enum SettingsTab: String, CaseIterable, Identifiable {
         case general = "General"
@@ -288,7 +301,7 @@ struct SettingsView: View {
                     .controlSize(.small)
                 }
 
-                Text("Set to \"Off-hours\" to allow opening during worktime, and nudge on evenings, weekends & holidays.")
+                Text("Set to \"Off-hours\" to allow opening during worktime, and nudge on evenings, weekends & holidays. Browser web apps (PWAs) can also be added here.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
@@ -482,6 +495,28 @@ struct SettingsView: View {
 
     private var generalTab: some View {
         VStack(alignment: .leading, spacing: 16) {
+            Toggle("Launch at login", isOn: Binding(
+                get: { launchAtLogin },
+                set: { enabled in
+                    do {
+                        if enabled {
+                            try SMAppService.mainApp.register()
+                        } else {
+                            try SMAppService.mainApp.unregister()
+                        }
+                        launchAtLogin = SMAppService.mainApp.status == .enabled
+                        launchAtLoginError = nil
+                    } catch {
+                        launchAtLogin = SMAppService.mainApp.status == .enabled
+                        launchAtLoginError = error.localizedDescription
+                    }
+                }
+            ))
+            if let launchAtLoginError {
+                Text(launchAtLoginError)
+                    .font(.caption2)
+                    .foregroundStyle(.orange)
+            }
             Toggle("Stick to desktop when idle", isOn: $state.stickToDesktop)
             Toggle("Lock widget position", isOn: $state.lockPosition)
 
