@@ -29,7 +29,7 @@ final class BrowserMonitor {
     private var dismissedTriggerForCurrentVisit: String? = nil
     private var lastMatchedTrigger: String? = nil
 
-    var onNudgeChanged: ((String?) -> Void)?
+    var onNudgeChanged: ((String?, CGRect?) -> Void)?
     var onErrorChanged: ((String?) -> Void)?
 
     private let getSiteRules: () -> [SiteRule]
@@ -69,7 +69,7 @@ final class BrowserMonitor {
 
     func dismissCurrentVisit() {
         dismissedTriggerForCurrentVisit = lastMatchedTrigger
-        onNudgeChanged?(nil)
+        onNudgeChanged?(nil, nil)
     }
 
     private func tick() {
@@ -88,6 +88,7 @@ final class BrowserMonitor {
         }
 
         let appName = frontApp.localizedName ?? bundleID
+        let pid = frontApp.processIdentifier
         let schedule = getWorkSchedule()
         let isWorktime = schedule.isWorktime()
 
@@ -99,7 +100,8 @@ final class BrowserMonitor {
             isWorktime: isWorktime
         ) {
             onErrorChanged?(nil)
-            handleMatchedTrigger("app:\(matchedApp.name)")
+            let windowFrame = Self.frontWindowFrame(forPID: pid)
+            handleMatchedTrigger("app:\(matchedApp.name)", windowFrame: windowFrame)
             return
         }
 
@@ -114,6 +116,7 @@ final class BrowserMonitor {
 
         Task.detached(priority: .utility) {
             let result = Self.queryActiveURL(appName: appName, kind: kind)
+            let windowFrame = Self.frontWindowFrame(forPID: pid)
 
             await MainActor.run { [weak self] in
                 guard let self else { return }
@@ -131,7 +134,7 @@ final class BrowserMonitor {
                         self.clearVisitIfNeeded()
                         return
                     }
-                    self.handleMatchedTrigger("site:\(matched.pattern)")
+                    self.handleMatchedTrigger("site:\(matched.pattern)", windowFrame: windowFrame)
 
                 case .failure(let message):
                     self.onErrorChanged?(message)
@@ -140,7 +143,7 @@ final class BrowserMonitor {
         }
     }
 
-    private func handleMatchedTrigger(_ triggerKey: String) {
+    private func handleMatchedTrigger(_ triggerKey: String, windowFrame: CGRect?) {
         if dismissedTriggerForCurrentVisit != nil && dismissedTriggerForCurrentVisit != triggerKey {
             dismissedTriggerForCurrentVisit = nil
         }
@@ -148,17 +151,17 @@ final class BrowserMonitor {
         lastMatchedTrigger = triggerKey
 
         if dismissedTriggerForCurrentVisit == triggerKey {
-            onNudgeChanged?(nil)
+            onNudgeChanged?(nil, nil)
             return
         }
 
-        onNudgeChanged?(triggerKey)
+        onNudgeChanged?(triggerKey, windowFrame)
     }
 
     private func clearVisitIfNeeded() {
         lastMatchedTrigger = nil
         dismissedTriggerForCurrentVisit = nil
-        onNudgeChanged?(nil)
+        onNudgeChanged?(nil, nil)
     }
 
     private enum QueryResult: Sendable {
@@ -201,5 +204,32 @@ final class BrowserMonitor {
             return .success(nil)
         }
         return .success(descriptor.stringValue)
+    }
+
+    private nonisolated static func frontWindowFrame(forPID pid: pid_t) -> CGRect? {
+        let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
+        guard let windowInfoList = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else {
+            return nil
+        }
+
+        for info in windowInfoList {
+            guard let ownerPID = info[kCGWindowOwnerPID as String] as? pid_t,
+                  ownerPID == pid,
+                  let layer = info[kCGWindowLayer as String] as? Int,
+                  layer == 0,
+                  let boundsDict = info[kCGWindowBounds as String] as? [String: CGFloat],
+                  let x = boundsDict["X"],
+                  let y = boundsDict["Y"],
+                  let w = boundsDict["Width"],
+                  let h = boundsDict["Height"],
+                  w > 120, h > 120 else {
+                continue
+            }
+
+            let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
+            let cocoaY = primaryHeight - y - h
+            return CGRect(x: x, y: cocoaY, width: w, height: h)
+        }
+        return nil
     }
 }
