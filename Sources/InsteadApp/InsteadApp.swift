@@ -68,6 +68,10 @@ final class InsteadAppDelegate: NSObject, NSApplicationDelegate {
         observeUpdater()
     }
 
+    func applicationDidChangeScreenParameters(_ notification: Notification) {
+        windowController.syncSize()
+    }
+
     func applicationDidResignActive(_ notification: Notification) {
         windowController.settleToDesktopIfIdle()
     }
