@@ -139,7 +139,7 @@ final class WidgetWindowController: NSObject, NSWindowDelegate {
         window.isOpaque = false
         window.backgroundColor = .clear
         window.hasShadow = false
-        window.isMovableByWindowBackground = true
+        window.isMovableByWindowBackground = false
         window.isReleasedWhenClosed = false
         let hostingView = NSHostingView(rootView: view)
         hostingView.wantsLayer = true

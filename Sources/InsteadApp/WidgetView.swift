@@ -153,6 +153,7 @@ struct SettingsView: View {
     @State private var newSiteSchedule: TriggerSchedule = .always
     @State private var newAppSchedule: TriggerSchedule = .outsideWorktime
     @State private var customHolidayDate = Date()
+    @State private var showingDatePickerPopover = false
 
     enum SettingsTab: String, CaseIterable, Identifiable {
         case rules = "Triggers"
@@ -412,13 +413,27 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
 
                     HStack(spacing: 12) {
-                        DatePicker("", selection: $customHolidayDate, displayedComponents: .date)
-                            .datePickerStyle(.field)
-                            .labelsHidden()
-                            .fixedSize()
+                        Button {
+                            showingDatePickerPopover.toggle()
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "calendar")
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(.secondary)
+                                Text(Self.displayDateString(from: customHolidayDate))
+                                    .font(.system(size: 12.5))
+                            }
                             .padding(.horizontal, 10)
                             .padding(.vertical, 5)
                             .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .popover(isPresented: $showingDatePickerPopover, arrowEdge: .bottom) {
+                            DatePicker("", selection: $customHolidayDate, displayedComponents: .date)
+                                .datePickerStyle(.graphical)
+                                .labelsHidden()
+                                .padding(12)
+                        }
 
                         Button("Add Day Off") {
                             let iso = Self.isoDateString(from: customHolidayDate)
@@ -545,6 +560,13 @@ struct SettingsView: View {
     private static func isoDateString(from date: Date) -> String {
         let comps = Calendar.current.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", comps.year ?? 2027, comps.month ?? 1, comps.day ?? 1)
+    }
+
+    private static func displayDateString(from date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .none
+        return formatter.string(from: date)
     }
 }
 
