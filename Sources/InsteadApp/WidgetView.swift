@@ -150,7 +150,7 @@ struct SettingsView: View {
     let onResetPosition: () -> Void
     let onOpenUpdateDialog: () -> Void
 
-    @State private var selectedTab: SettingsTab = .rules
+    @State private var selectedTab: SettingsTab = .general
     @State private var newSiteText = ""
     @State private var newSiteSchedule: TriggerSchedule = .always
     @State private var newAppSchedule: TriggerSchedule = .outsideWorktime
@@ -158,9 +158,9 @@ struct SettingsView: View {
     @State private var showingDatePickerPopover = false
 
     enum SettingsTab: String, CaseIterable, Identifiable {
-        case rules = "Triggers"
-        case worktime = "Worktime"
         case general = "General"
+        case worktime = "Worktime"
+        case rules = "Triggers"
         var id: String { rawValue }
     }
 
