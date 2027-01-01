@@ -244,9 +244,30 @@ final class WidgetWindowController: NSObject, NSWindowDelegate {
     }
 
     private func currentTargetFrame() -> NSRect {
-        let topLeft = savedTopLeft ?? Self.defaultTopLeft(width: widgetWidth)
         let height = Self.computeHeight(for: state)
-        return NSRect(x: topLeft.x, y: topLeft.y - height, width: widgetWidth, height: height)
+        let candidateTopLeft = savedTopLeft ?? Self.defaultTopLeft(width: widgetWidth)
+        let candidateFrame = NSRect(
+            x: candidateTopLeft.x,
+            y: candidateTopLeft.y - height,
+            width: widgetWidth,
+            height: height
+        )
+
+        // If the saved position is on a disconnected monitor or off-screen, clamp onto an active screen.
+        let isVisibleOnAnyScreen = NSScreen.screens.contains { screen in
+            screen.visibleFrame.intersects(candidateFrame)
+        }
+        if isVisibleOnAnyScreen {
+            return candidateFrame
+        }
+
+        let fallbackTopLeft = Self.defaultTopLeft(width: widgetWidth)
+        return NSRect(
+            x: fallbackTopLeft.x,
+            y: fallbackTopLeft.y - height,
+            width: widgetWidth,
+            height: height
+        )
     }
 
     private static func computeHeight(for state: AppState) -> CGFloat {
