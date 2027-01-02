@@ -146,3 +146,56 @@ struct FullscreenDetectorTests {
         #expect(!FullscreenDetector.isFullscreenFrame(CGRect(x: 1600, y: 100, width: 1200, height: 800), on: screens))
     }
 }
+
+@Suite("DismissStatsStore")
+struct DismissStatsStoreTests {
+    @Test("Logs dismiss events to SQLite and aggregates by hour and app/target")
+    func sqliteTrackingAndHourlySummary() throws {
+        let tmpDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("InsteadStatsTest-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+        let store = DismissStatsStore(databaseURL: tmpDir.appendingPathComponent("stats.sqlite"))
+
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: 0)!
+        func makeDate(_ y: Int, _ m: Int, _ d: Int, _ h: Int, _ min: Int) -> Date {
+            cal.date(from: DateComponents(year: y, month: m, day: d, hour: h, minute: min))!
+        }
+
+        let yt = TriggerContext(
+            triggerKey: "site:youtube.com",
+            triggerType: "site",
+            triggerTarget: "youtube.com",
+            appName: "Microsoft Edge",
+            bundleID: "com.microsoft.edgemac",
+            url: "https://www.youtube.com/"
+        )
+        let t3 = TriggerContext(
+            triggerKey: "app:T3 Code (Nightly)",
+            triggerType: "app",
+            triggerTarget: "T3 Code (Nightly)",
+            appName: "T3 Code (Nightly)",
+            bundleID: "com.t3tools.t3code"
+        )
+
+        // Yesterday event (should count in all-time, not today)
+        store.recordDismiss(context: yt, at: makeDate(2027, 1, 1, 20, 15), calendar: cal)
+
+        // Today events across two hours
+        store.recordDismiss(context: yt, at: makeDate(2027, 1, 2, 10, 5), calendar: cal)
+        store.recordDismiss(context: yt, at: makeDate(2027, 1, 2, 10, 40), calendar: cal)
+        store.recordDismiss(context: t3, at: makeDate(2027, 1, 2, 14, 10), calendar: cal)
+
+        let summary = store.summary(for: makeDate(2027, 1, 2, 15, 0), calendar: cal)
+        #expect(summary.dateDay == "2027-01-02")
+        #expect(summary.totalToday == 3)
+        #expect(summary.totalAllTime == 4)
+        #expect(summary.byHour == [HourlyCount(hour: 10, count: 2), HourlyCount(hour: 14, count: 1)])
+        #expect(summary.byTarget.first?.displayLabel == "Microsoft Edge · youtube.com")
+        #expect(summary.byTarget.first?.count == 2)
+        #expect(summary.byTarget.last?.displayLabel == "T3 Code (Nightly)")
+        #expect(summary.byTarget.last?.count == 1)
+    }
+}

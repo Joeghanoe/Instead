@@ -6,6 +6,7 @@ import SwiftUI
 final class InsteadAppDelegate: NSObject, NSApplicationDelegate {
     private var state: AppState!
     private var updater: UpdateManager!
+    private var statsStore: DismissStatsStore!
     private var windowController: WidgetWindowController!
     private var monitor: BrowserMonitor!
     private var statusItem: NSStatusItem!
@@ -21,10 +22,12 @@ final class InsteadAppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         state = AppState()
         updater = UpdateManager()
+        statsStore = DismissStatsStore()
 
         windowController = WidgetWindowController(
             state: state,
             updater: updater,
+            statsStore: statsStore,
             onDismissNudge: { [weak self] in
                 self?.dismissNudge()
             }
@@ -194,7 +197,9 @@ final class InsteadAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func dismissNudge() {
-        monitor.dismissCurrentVisit()
+        if let context = monitor.dismissCurrentVisit() {
+            statsStore.recordDismiss(context: context)
+        }
     }
 
     @objc private func menuOpenSettings() {
