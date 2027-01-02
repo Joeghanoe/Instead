@@ -158,6 +158,7 @@ struct WidgetView: View {
 struct SettingsView: View {
     @Bindable var state: AppState
     @Bindable var updater: UpdateManager
+    let statsStore: DismissStatsStore
     let onResetPosition: () -> Void
     let onOpenUpdateDialog: () -> Void
 
@@ -169,11 +170,13 @@ struct SettingsView: View {
     @State private var showingDatePickerPopover = false
     @State private var launchAtLogin: Bool = SMAppService.mainApp.status == .enabled
     @State private var launchAtLoginError: String? = nil
+    @State private var statsSummary: DailyDismissSummary? = nil
 
     enum SettingsTab: String, CaseIterable, Identifiable {
         case general = "General"
         case worktime = "Worktime"
         case rules = "Triggers"
+        case stats = "Stats"
         var id: String { rawValue }
     }
 
@@ -189,7 +192,7 @@ struct SettingsView: View {
                     }
                 }
                 .pickerStyle(.segmented)
-                .frame(width: 230)
+                .frame(width: 280)
             }
             .padding(.top, 36)
 
@@ -203,15 +206,25 @@ struct SettingsView: View {
                     worktimeTab
                 case .general:
                     generalTab
+                case .stats:
+                    statsTab
                 }
             }
             .scrollIndicators(.hidden)
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 18)
-        .frame(width: 460, height: 470)
+        .frame(width: 490, height: 470)
         .modifier(LiquidGlassCardModifier(cornerRadius: 20))
         .ignoresSafeArea()
+        .onAppear {
+            statsSummary = statsStore.summary()
+        }
+        .onChange(of: selectedTab) { _, newTab in
+            if newTab == .stats {
+                statsSummary = statsStore.summary()
+            }
+        }
     }
 
     // MARK: - Triggers Tab (Websites + Apps)
@@ -652,6 +665,120 @@ struct SettingsView: View {
             }
             .labelsHidden()
             .frame(width: 58)
+        }
+    }
+
+    // MARK: - Stats Tab
+
+    private var statsTab: some View {
+        let summary = statsSummary ?? statsStore.summary()
+        let maxHourCount = max(1, summary.byHour.map(\.count).max() ?? 1)
+
+        return VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(summary.totalToday)")
+                        .font(.system(size: 24, weight: .bold, design: .rounded))
+                    Text("Dismisses today (\(summary.dateDay))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(summary.totalAllTime)")
+                        .font(.system(size: 24, weight: .bold, design: .rounded))
+                    Text("All time")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(12)
+                .frame(width: 120, alignment: .leading)
+                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("By Hour (Today)")
+                    .font(.system(size: 13, weight: .semibold))
+
+                if summary.byHour.isEmpty {
+                    Text("No dismisses logged today yet.")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                        .padding(.vertical, 4)
+                } else {
+                    VStack(spacing: 5) {
+                        ForEach(summary.byHour) { entry in
+                            HStack(spacing: 8) {
+                                Text(String(format: "%02d:00", entry.hour))
+                                    .font(.system(size: 11.5, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 42, alignment: .leading)
+
+                                GeometryReader { geo in
+                                    let ratio = CGFloat(entry.count) / CGFloat(maxHourCount)
+                                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                        .fill(Color.accentColor.opacity(0.75))
+                                        .frame(width: max(6, geo.size.width * ratio), height: 10)
+                                        .frame(maxHeight: .infinity, alignment: .center)
+                                }
+                                .frame(height: 14)
+
+                                Text("\(entry.count)")
+                                    .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
+                                    .frame(width: 28, alignment: .trailing)
+                            }
+                        }
+                    }
+                }
+            }
+
+            Divider().opacity(0.25)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("By App & Website (Today)")
+                    .font(.system(size: 13, weight: .semibold))
+
+                if summary.byTarget.isEmpty {
+                    Text("Nothing recorded yet.")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                        .padding(.vertical, 4)
+                } else {
+                    VStack(spacing: 4) {
+                        ForEach(summary.byTarget) { item in
+                            HStack {
+                                Text(item.displayLabel)
+                                    .font(.system(size: 12.5))
+                                    .lineLimit(1)
+                                Spacer()
+                                Text("\(item.count)")
+                                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        }
+                    }
+                }
+            }
+
+            HStack(spacing: 8) {
+                Button("Refresh") {
+                    statsSummary = statsStore.summary()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+
+                Button("Reveal SQLite DB") {
+                    NSWorkspace.shared.activateFileViewerSelecting([statsStore.databaseURL])
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+            }
         }
     }
 

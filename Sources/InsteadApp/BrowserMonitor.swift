@@ -86,6 +86,7 @@ final class BrowserMonitor {
     private var dismissedTriggerForCurrentVisit: String? = nil
     private var dismissedUntil: [String: Date] = [:]
     private var lastMatchedTrigger: String? = nil
+    private var lastMatchedContext: TriggerContext? = nil
 
     var onNudgeChanged: ((String?, CGRect?) -> Void)?
     var onErrorChanged: ((String?) -> Void)?
@@ -132,13 +133,16 @@ final class BrowserMonitor {
         timer = nil
     }
 
-    func dismissCurrentVisit() {
+    @discardableResult
+    func dismissCurrentVisit() -> TriggerContext? {
+        let context = lastMatchedContext
         dismissedTriggerForCurrentVisit = lastMatchedTrigger
         let cooldownMinutes = getDismissCooldownMinutes()
         if let key = lastMatchedTrigger, cooldownMinutes > 0 {
             dismissedUntil[key] = Date().addingTimeInterval(TimeInterval(cooldownMinutes * 60))
         }
         onNudgeChanged?(nil, nil)
+        return context
     }
 
     private func tick() {
@@ -177,7 +181,15 @@ final class BrowserMonitor {
         ) {
             onErrorChanged?(nil)
             let windowFrame = Self.frontWindowFrame(forPID: pid)
-            handleMatchedTrigger("app:\(matchedApp.name)", windowFrame: windowFrame)
+            let context = TriggerContext(
+                triggerKey: "app:\(matchedApp.name)",
+                triggerType: "app",
+                triggerTarget: matchedApp.name,
+                appName: appName,
+                bundleID: bundleID,
+                url: nil
+            )
+            handleMatchedTrigger(context, windowFrame: windowFrame)
             return
         }
 
@@ -210,7 +222,15 @@ final class BrowserMonitor {
                         self.clearVisitIfNeeded()
                         return
                     }
-                    self.handleMatchedTrigger("site:\(matched.pattern)", windowFrame: windowFrame)
+                    let context = TriggerContext(
+                        triggerKey: "site:\(matched.pattern)",
+                        triggerType: "site",
+                        triggerTarget: matched.pattern,
+                        appName: appName,
+                        bundleID: bundleID,
+                        url: urlString
+                    )
+                    self.handleMatchedTrigger(context, windowFrame: windowFrame)
 
                 case .failure(let message):
                     self.onErrorChanged?(message)
@@ -219,12 +239,14 @@ final class BrowserMonitor {
         }
     }
 
-    private func handleMatchedTrigger(_ triggerKey: String, windowFrame: CGRect?) {
+    private func handleMatchedTrigger(_ context: TriggerContext, windowFrame: CGRect?) {
+        let triggerKey = context.triggerKey
         if dismissedTriggerForCurrentVisit != nil && dismissedTriggerForCurrentVisit != triggerKey {
             dismissedTriggerForCurrentVisit = nil
         }
 
         lastMatchedTrigger = triggerKey
+        lastMatchedContext = context
 
         if dismissedTriggerForCurrentVisit == triggerKey {
             onNudgeChanged?(nil, nil)
@@ -245,6 +267,7 @@ final class BrowserMonitor {
 
     private func clearVisitIfNeeded() {
         lastMatchedTrigger = nil
+        lastMatchedContext = nil
         dismissedTriggerForCurrentVisit = nil
         onNudgeChanged?(nil, nil)
     }

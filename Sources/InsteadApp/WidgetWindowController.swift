@@ -20,6 +20,7 @@ final class WidgetWindowController: NSObject, NSWindowDelegate {
 
     private let state: AppState
     private let updater: UpdateManager
+    private let statsStore: DismissStatsStore
     private let onDismissNudge: () -> Void
 
     private let desktopTopLeftKey = "Instead.desktopTopLeft"
@@ -33,10 +34,12 @@ final class WidgetWindowController: NSObject, NSWindowDelegate {
     init(
         state: AppState,
         updater: UpdateManager,
+        statsStore: DismissStatsStore,
         onDismissNudge: @escaping () -> Void
     ) {
         self.state = state
         self.updater = updater
+        self.statsStore = statsStore
         self.onDismissNudge = onDismissNudge
 
         let initialTopLeft = Self.loadSavedPoint(key: desktopTopLeftKey) ?? Self.defaultTopLeft(width: widgetWidth)
@@ -170,11 +173,12 @@ final class WidgetWindowController: NSObject, NSWindowDelegate {
         let view = SettingsView(
             state: state,
             updater: updater,
+            statsStore: statsStore,
             onResetPosition: { [weak self] in self?.resetDesktopPosition() },
             onOpenUpdateDialog: { [weak self] in self?.openUpdateDialog() }
         )
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 460, height: 470),
+            contentRect: NSRect(x: 0, y: 0, width: 490, height: 470),
             styleMask: [.titled, .closable, .fullSizeContentView],
             backing: .buffered,
             defer: false
