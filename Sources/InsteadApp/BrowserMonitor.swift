@@ -1,6 +1,63 @@
 import AppKit
 import Foundation
 
+public enum FullscreenDetector {
+    private static let ignoredOwners: Set<String> = [
+        "Window Server",
+        "Dock",
+        "Finder",
+        "Control Center",
+        "SystemUIServer",
+        "Wallpaper",
+        "Instead"
+    ]
+
+    /// Returns true if `windowFrame` (in Cocoa screen coordinates) covers an entire screen frame.
+    /// Regular maximized windows sit below the menu bar (`visibleFrame`) and return false.
+    public static func isFullscreenFrame(_ windowFrame: CGRect, on screens: [CGRect]) -> Bool {
+        let tolerance: CGFloat = 2
+        for screen in screens {
+            if abs(windowFrame.minX - screen.minX) <= tolerance &&
+               abs(windowFrame.minY - screen.minY) <= tolerance &&
+               abs(windowFrame.width - screen.width) <= tolerance &&
+               abs(windowFrame.height - screen.height) <= tolerance {
+                return true
+            }
+        }
+        return false
+    }
+
+    @MainActor
+    public static func hasFullscreenWindowOnAnyScreen() -> Bool {
+        let screenFrames = NSScreen.screens.map(\.frame)
+        guard let primaryHeight = screenFrames.first?.height, !screenFrames.isEmpty else { return false }
+
+        let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
+        guard let windowInfoList = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else {
+            return false
+        }
+
+        for info in windowInfoList {
+            guard let layer = info[kCGWindowLayer as String] as? Int, layer == 0,
+                  let owner = info[kCGWindowOwnerName as String] as? String,
+                  !ignoredOwners.contains(owner),
+                  let boundsDict = info[kCGWindowBounds as String] as? [String: CGFloat],
+                  let x = boundsDict["X"],
+                  let y = boundsDict["Y"],
+                  let w = boundsDict["Width"],
+                  let h = boundsDict["Height"] else {
+                continue
+            }
+
+            let cocoaFrame = CGRect(x: x, y: primaryHeight - y - h, width: w, height: h)
+            if isFullscreenFrame(cocoaFrame, on: screenFrames) {
+                return true
+            }
+        }
+        return false
+    }
+}
+
 @MainActor
 final class BrowserMonitor {
     private enum BrowserKind {
@@ -32,11 +89,13 @@ final class BrowserMonitor {
 
     var onNudgeChanged: ((String?, CGRect?) -> Void)?
     var onErrorChanged: ((String?) -> Void)?
+    var onFullscreenChanged: ((Bool) -> Void)?
 
     private let getSiteRules: () -> [SiteRule]
     private let getAppRules: () -> [AppRule]
     private let getWorkSchedule: () -> WorkSchedule
     private let getDismissCooldownMinutes: () -> Int
+    private let getHideDuringFullscreen: () -> Bool
     private let isTestNudgeActive: () -> Bool
 
     init(
@@ -44,12 +103,14 @@ final class BrowserMonitor {
         getAppRules: @escaping () -> [AppRule],
         getWorkSchedule: @escaping () -> WorkSchedule,
         getDismissCooldownMinutes: @escaping () -> Int,
+        getHideDuringFullscreen: @escaping () -> Bool,
         isTestNudgeActive: @escaping () -> Bool
     ) {
         self.getSiteRules = getSiteRules
         self.getAppRules = getAppRules
         self.getWorkSchedule = getWorkSchedule
         self.getDismissCooldownMinutes = getDismissCooldownMinutes
+        self.getHideDuringFullscreen = getHideDuringFullscreen
         self.isTestNudgeActive = isTestNudgeActive
     }
 
@@ -81,6 +142,13 @@ final class BrowserMonitor {
     }
 
     private func tick() {
+        let shouldHide = getHideDuringFullscreen() && FullscreenDetector.hasFullscreenWindowOnAnyScreen()
+        onFullscreenChanged?(shouldHide)
+        if shouldHide {
+            clearVisitIfNeeded()
+            return
+        }
+
         if isTestNudgeActive() { return }
         guard !isPolling else { return }
 

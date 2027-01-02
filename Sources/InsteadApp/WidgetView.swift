@@ -519,6 +519,7 @@ struct SettingsView: View {
             }
             Toggle("Stick to desktop when idle", isOn: $state.stickToDesktop)
             Toggle("Lock widget position", isOn: $state.lockPosition)
+            Toggle("Hide when an app is full-screen", isOn: $state.hideDuringFullscreen)
 
             HStack {
                 Text("Dismiss cooldown")

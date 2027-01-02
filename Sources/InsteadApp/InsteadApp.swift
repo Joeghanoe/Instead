@@ -43,6 +43,9 @@ final class InsteadAppDelegate: NSObject, NSApplicationDelegate {
             getDismissCooldownMinutes: { [weak self] in
                 self?.state.dismissCooldownMinutes ?? 15
             },
+            getHideDuringFullscreen: { [weak self] in
+                self?.state.hideDuringFullscreen ?? true
+            },
             isTestNudgeActive: { [weak self] in
                 self?.state.isTestNudge ?? false
             }
@@ -62,8 +65,16 @@ final class InsteadAppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             let wasNil = self.state.lastBrowserError == nil
             self.state.lastBrowserError = errorMessage
-            if errorMessage != nil && wasNil {
+            if errorMessage != nil && wasNil && !self.state.isHiddenForFullscreen {
                 self.windowController.surfaceError()
+            }
+        }
+
+        monitor.onFullscreenChanged = { [weak self] isFullscreen in
+            guard let self else { return }
+            if self.state.isHiddenForFullscreen != isFullscreen {
+                self.state.isHiddenForFullscreen = isFullscreen
+                self.windowController.updateMode(nudging: self.state.isNudging)
             }
         }
 
@@ -93,6 +104,7 @@ final class InsteadAppDelegate: NSObject, NSApplicationDelegate {
         withObservationTracking {
             _ = state.stickToDesktop
             _ = state.lockPosition
+            _ = state.hideDuringFullscreen
             _ = state.notes.count
             _ = state.isNudging
             _ = state.lastBrowserError
